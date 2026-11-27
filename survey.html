@@ -72,6 +72,10 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .q{display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid var(--line)}
 .q:first-of-type{border-top:0;padding-top:0}
 .q .qt{font-weight:700;font-size:15.5px}
+.q .qt small.req{color:var(--bad);font-weight:600}
+.q.miss{border-left:3px solid var(--bad);padding-left:12px;margin-left:-15px}
+.q.miss .qt{color:var(--bad)}
+.reqinfo{font-size:13px;color:var(--sub);text-align:center}
 .q .qt small{font-weight:500;color:var(--faint);font-size:12.5px;margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:420px){.grid2{grid-template-columns:1fr}}
@@ -169,13 +173,17 @@ function formView(){
   const status = currentStatus();
   return head + `<form id="svForm" novalidate class="card" style="gap:18px">${qsList.map((q, i) => qView(q, i, status)).join('')}
     <div id="s-err"></div>
+    <p class="reqinfo" id="reqinfo" aria-live="polite">${reqInfo()}</p>
     <button class="btn full" type="submit" ${st.busy ? 'disabled' : ''}>${s.preview ? '제출해 보기 (저장 안 됨)' : '제출하기'}</button></form>`;
 }
+// 화면에 보이는 문항 번호 (재직·창업이 아니면 '현재 일자리' 문항을 숨기고 번호를 이어 붙임)
+function hiddenQ(q){ return q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(currentStatus()); }
+function qNum(q){ return (st.sv.questions || []).filter(x => !hiddenQ(x)).indexOf(q) + 1; }
 function currentStatus(){ const q = (st.sv.questions || []).find(x => x.map === 'status'); return q ? st.ans[q.id] : null; }
 function qView(q, i, status){
   const id = q.id, v = st.ans[id], req = q.required || q.type === 'consent';
-  if(q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(status)) return '';
-  const head = `<div class="qt">${i + 1}. ${E(q.title)} ${req ? '<small>필수</small>' : '<small>선택</small>'}${q.type === 'multi' && q.max ? `<small>· 최대 ${q.max}개</small>` : ''}</div>${q.help && q.type !== 'consent' ? `<p class="muted" style="margin:0;white-space:pre-line">${E(q.help)}</p>` : ''}`;
+  if(hiddenQ(q)) return '';
+  const head = `<div class="qt">${qNum(q)}. ${E(q.title)} ${req ? '<small class="req">필수</small>' : '<small>선택</small>'}${q.type === 'multi' && q.max ? `<small>· 최대 ${q.max}개</small>` : ''}</div>${q.help && q.type !== 'consent' ? `<p class="muted" style="margin:0;white-space:pre-line">${E(q.help)}</p>` : ''}`;
   const lab = o => (q.labels || {})[o] || o;
   let ctl = '';
   if(q.type === 'single'){
@@ -214,7 +222,7 @@ function qView(q, i, status){
         <div class="lbl" style="font-size:14px;font-weight:600">[선택] 마케팅 정보 수신</div>
         <div class="chips" role="radiogroup"><label class="chip"><input type="radio" data-cs="${id}:marketing" name="${id}-mk" value="1" ${c.marketing === true ? 'checked' : ''}><span>동의합니다</span></label><label class="chip"><input type="radio" data-cs="${id}:marketing" name="${id}-mk" value="0" ${c.marketing === false ? 'checked' : ''}><span>동의하지 않습니다</span></label></div>` : ''}`;
   }
-  return `<div class="q" id="q-${id}">${head}${ctl}</div>`;
+  return `<div class="q${st.miss && st.miss.has(id) ? ' miss' : ''}" id="q-${id}">${head}${ctl}</div>`;
 }
 function doneView(){
   return card(`<h2>${st.sv.preview ? '미리보기: 제출 화면' : '제출했습니다'}</h2>
@@ -239,12 +247,20 @@ function readForm(){
   f.querySelectorAll('[data-cs]').forEach(el => { const [id, k] = el.dataset.cs.split(':'); const o = (st.ans[id] = st.ans[id] || {});
     if(k === 'privacy') o.privacy = el.checked; else if(el.checked) o.marketing = el.value === '1'; });
 }
-function check(){
+// 필수 문항 미응답·형식 오류를 모두 모아 [문항 id, 안내] 목록으로 돌려줌 (선택 문항은 비워 둬도 됨)
+function checkAll(){
+  const out = []; const qsl = st.sv.questions || [];
+  for(const [i, q] of qsl.entries()){ const r = checkOne(q, i); if(r) out.push(r); }
+  return out;
+}
+function check(){ return checkAll()[0] || null; }
+function checkOne(q, i){
   const status = currentStatus();
-  for(const [i, q] of (st.sv.questions || []).entries()){
-    const v = st.ans[q.id], n = `${i + 1}번`;
-    if(q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(status)) continue;
-    if(q.type === 'consent'){ if(!(v && v.privacy)) return [q.id, `${n} 필수 개인정보 수집·이용에 동의해야 제출할 수 있습니다.`]; continue; }
+  {
+    const v = st.ans[q.id], n = `${qNum(q)}번`;
+    if(q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(status)) return null;
+    // 개인정보 동의만 필수, 마케팅 수신 동의는 선택 (고르지 않아도 제출 가능)
+    if(q.type === 'consent'){ if(!(v && v.privacy)) return [q.id, `${n} 필수 개인정보 수집·이용에 동의해야 제출할 수 있습니다.`]; return null; }
     if((q.type === 'single') && (v === '__other' || (q.map === 'status' && v === 'other')) && q.other && !String(st.ans[q.id + '__other'] || '').trim()) return [q.id, `${n} 기타 내용을 적어 주세요.`];
     if(q.type === 'multi'){
       if(Array.isArray(v) && v.includes('__other') && !String(st.ans[q.id + '__other'] || '').trim()) return [q.id, `${n} 기타 내용을 적어 주세요.`];
@@ -254,14 +270,24 @@ function check(){
       if(v.phone && !/^01[016789]-?\d{3,4}-?\d{4}$/.test(v.phone.replace(/\s/g, ''))) return [q.id, `${n} 휴대전화 번호를 확인해 주세요. 예: 010-1234-5678`];
       if(v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim())) return [q.id, `${n} 이메일 형식을 확인해 주세요.`];
     }
-    if(!q.required) continue;
+    if(!q.required) return null;
     const empty = v == null || v === '' || (Array.isArray(v) && !v.length) || (q.type === 'employment' && !String(v.company || '').trim()) || (q.type === 'contact' && !v.phone && !v.email);
     if(empty) return [q.id, `${n} ‘${q.title}’에 답해 주세요.`];
   }
   return null;
 }
+function reqInfo(){
+  const qsl = (st.sv.questions || []).filter(q => q.required || q.type === 'consent');
+  const status = currentStatus();
+  const need = qsl.filter(q => !(q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(status)));
+  const left = need.filter(q => checkOne(q, 0)).length;
+  return need.length ? (left ? `필수 문항 ${need.length}개 중 ${left}개가 남았어요` : '필수 문항에 모두 답했어요') : '';
+}
+function updateReqInfo(){ const el = $('#reqinfo'); if(el){ readForm(); el.textContent = reqInfo(); } }
+document.addEventListener('input', ev => { const qd = ev.target.closest?.('#svForm .q.miss'); if(qd){ qd.classList.remove('miss'); st.miss?.delete(qd.id.slice(2)); } });
 document.addEventListener('change', ev => {
   const t = ev.target; if(!t.closest('#svForm')) return;
+  const qd = t.closest('.q'); if(qd){ qd.classList.remove('miss'); st.miss?.delete(qd.id.slice(2)); } updateReqInfo();
   const q = (st.sv.questions || []).find(x => x.id === t.name);
   // 다시 그려야 하는 경우: 상태 바뀜(직장 문항 표시), 기타 입력칸, 최대 개수
   if(q && (q.map === 'status' || q.other || (q.type === 'multi' && q.max))){
@@ -272,19 +298,28 @@ document.addEventListener('change', ev => {
   }
 });
 document.addEventListener('click', ev => {
+  if(ev.target.closest('[data-act="reload"]')) return location.reload();
   const b = ev.target.closest('[data-act="again"]'); if(!b) return;
   st.view = 'form'; st.ans = {}; render(); window.scrollTo(0, 0);
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault(); if(st.busy) return;
-  readForm(); const bad = check();
-  if(bad){ $('#s-err').innerHTML = `<div class="err" role="alert">${E(bad[1])}</div>`; document.getElementById('q-' + bad[0])?.scrollIntoView({block:'center', behavior:'smooth'}); return; }
+  readForm(); const probs = checkAll();
+  document.querySelectorAll('#svForm .q.miss').forEach(x => x.classList.remove('miss'));
+  if(probs.length){
+    st.miss = new Set(probs.map(([id]) => id)); probs.forEach(([id]) => document.getElementById('q-' + id)?.classList.add('miss'));
+    const nums = probs.map(([id]) => qNum((st.sv.questions || []).find(q => q.id === id)));
+    $('#s-err').innerHTML = `<div class="err" role="alert">${probs.length > 1 ? `확인이 필요한 문항이 ${probs.length}개 있어요 (${nums.join(', ')}번). 빨간 표시를 확인해 주세요.<br>` : ''}${E(probs[0][1])}</div>`;
+    document.getElementById('q-' + probs[0][0])?.scrollIntoView({block:'center', behavior:'smooth'}); return;
+  }
   if(st.sv.preview){ st.view = 'done'; st.again = false; render(); return window.scrollTo(0, 0); }
   const ans = {...st.ans};
   for(const q of st.sv.questions || []) if(q.type === 'consent' && ans[q.id]) ans[q.id] = {privacy:!!ans[q.id].privacy, marketing:ans[q.id].marketing ?? null};
   st.busy = true; const btn = $('#svForm [type=submit]'); if(btn){ btn.disabled = true; btn.textContent = '제출하는 중…'; }
-  try{ const r = await rpc('s_submit', {t:TOKEN, ans}); st.again = !!r.again; st.view = 'done'; st.sv.responded_at = new Date().toISOString(); st.busy = false; render(); window.scrollTo(0, 0); }
-  catch(e){ st.busy = false; if(btn){ btn.disabled = false; btn.textContent = '제출하기'; } $('#s-err').innerHTML = `<div class="err" role="alert">${E(e.message)}</div>`; }
+  // ver: 이 화면을 연 시점의 문항 버전. 그사이 관리자가 문항을 바꿨으면 서버가 거절하고 새로고침을 안내함
+  try{ const r = await rpc('s_submit', {t:TOKEN, ans, ver:st.sv.v ?? null}); st.again = !!r.again; st.view = 'done'; st.sv.responded_at = new Date().toISOString(); st.busy = false; render(); window.scrollTo(0, 0); }
+  catch(e){ st.busy = false; if(btn){ btn.disabled = false; btn.textContent = '제출하기'; }
+    $('#s-err').innerHTML = `<div class="err" role="alert">${E(e.message)}${/바뀌었습니다/.test(e.message) ? '<br><button class="btn ghost sm" type="button" data-act="reload" style="margin-top:8px">새로고침</button>' : ''}</div>`; }
 });
 
 (async function boot(){
