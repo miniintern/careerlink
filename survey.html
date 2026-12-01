@@ -78,6 +78,9 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .secthead{display:flex;flex-direction:column;gap:4px;margin:6px -18px 0;padding:14px 18px;background:linear-gradient(135deg,#f1eeff,#f8f6ff);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .secthead b{font-size:16px;color:var(--accent-deep)}
 .secthead small{font-size:12px;color:var(--faint);font-weight:600}
+.mebox{display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.mebox small{color:var(--faint);font-size:12px}
+.mebox span b{display:inline-block;min-width:64px;color:var(--sub);font-weight:600}
 .reqinfo{font-size:13px;color:var(--sub);text-align:center}
 .q .qt small{font-weight:500;color:var(--faint);font-size:12.5px;margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -125,7 +128,8 @@ details.terms summary{cursor:pointer;color:var(--ink);font-weight:600}
    오픈놀 커리어링크 설문 응답 페이지
    · 로그인 없이 개인 링크(?t=…)로만 응답합니다. 링크가 없으면 아무것도 볼 수 없습니다.
    · 공개 키만 사용하며, s_open / s_preview / s_submit 세 가지 DB 함수만 부릅니다.
-   · 링크가 다른 사람에게 전달될 수 있어 기존 연락처·직장 정보는 미리 채워 보여 주지 않습니다.
+   · 링크가 다른 사람에게 전달될 수 있어 기존 정보는 미리 채우지 않고, 등록된 연락처만 일부 가려서 보여 줍니다 (17).
+   · 관리자의 테스트 링크(test)로 열면 응답은 테스트 기록으로만 저장되고 참여자 DB에는 반영되지 않습니다.
    ===================================================================== */
 const CFG = window.CAREERLINK_CONFIG || {};
 const $ = s => document.querySelector(s);
@@ -169,7 +173,9 @@ function formView(){
   const head = `<section class="card hero"><h1>${E(s.title)}</h1>
     ${s.description ? `<p style="white-space:pre-line">${E(s.description)}</p>` : ''}
     <div class="meta">${s.name ? `<span class="tag">${E(s.name)}님</span>` : ''}${s.closes_at ? `<span class="tag">${fmtD(s.closes_at)}까지</span>` : ''}<span class="tag">${hasBranch() ? '답에 따라 문항이 달라져요' : qsList.length + '문항'}</span></div>
+    ${meBox(s)}
     ${s.preview ? '<div class="note">미리보기 화면입니다. 제출해도 저장되지 않습니다.</div>' : ''}
+    ${s.test ? '<div class="note">테스트 링크입니다. 응답은 테스트 기록으로만 저장되고 참여자 DB에는 반영되지 않습니다.</div>' : ''}
     ${s.responded_at && !s.preview ? `<div class="ok">${fmtD(s.responded_at)}에 이미 응답하셨습니다. 다시 제출하면 새 응답으로 바뀝니다.</div>` : ''}
     ${closed && !s.preview ? `<div class="note">${s.opens_at && new Date(s.opens_at) > new Date() ? `${fmtD(s.opens_at)}부터 응답할 수 있습니다.` : '지금은 응답 기간이 아닙니다.'}</div>` : ''}</section>`;
   if(closed && !s.preview) return head;
@@ -182,7 +188,12 @@ function formView(){
   return head + `<form id="svForm" novalidate class="card" style="gap:18px">${body}
     <div id="s-err"></div>
     <p class="reqinfo" id="reqinfo" aria-live="polite">${reqInfo()}</p>
-    <button class="btn full" type="submit" ${st.busy ? 'disabled' : ''}>${s.preview ? '제출해 보기 (저장 안 됨)' : '제출하기'}</button></form>`;
+    <button class="btn full" type="submit" ${st.busy ? 'disabled' : ''}>${s.preview ? '제출해 보기 (저장 안 됨)' : s.test ? '제출하기 (테스트)' : '제출하기'}</button></form>`;
+}
+// 등록된 연락처 (서버에서 일부를 가려서 보내 줌: 010-****-5678, ab***@gmail.com)
+function meBox(s){
+  const m = s.me; if(!m || (!m.phone && !m.email)) return '';
+  return `<div class="mebox"><small>등록된 내 연락처</small><span><b>휴대전화</b>${E(m.phone || '등록 안 됨')}</span><span><b>이메일</b>${E(m.email || '등록 안 됨')}</span><small>개인정보 보호를 위해 일부를 가려서 보여 드려요.</small></div>`;
 }
 // 섹션·분기: 답에 따라 지나가는 섹션과 문항 (서버 _survey_path와 같은 규칙)
 //  · 섹션 안의 '하나 고르기' 문항에 정한 이동이 있으면 마지막으로 해당하는 이동을, 없으면 섹션의 '다음' 설정을 따름
@@ -199,7 +210,7 @@ function svPath(){
   const secs = svSections(), vis = new Set(), visSec = new Set(); let i = 0, guard = 0;
   while(i < secs.length && guard++ < 200){
     const sec = secs[i]; visSec.add(sec.id); let target = null;
-    for(const q of sec.items){ vis.add(q.id); if(q.type === 'single' && q.goto){ const v = st.ans[q.id]; if(typeof v === 'string' && v && q.goto[v] && q.goto[v] !== 'next') target = q.goto[v]; } }
+    for(const q of sec.items){ if(!condOk(q, vis)) continue; vis.add(q.id); if(q.type === 'single' && q.goto){ const v = st.ans[q.id]; if(typeof v === 'string' && v && q.goto[v] && q.goto[v] !== 'next') target = q.goto[v]; } }
     if(!target) target = sec.after || 'next';
     if(target === 'submit') break;
     if(target === 'next') i++; else { const j = secs.findIndex(s => s.id === target); i = j > i ? j : i + 1; }
@@ -207,7 +218,14 @@ function svPath(){
   for(const q of st.sv.questions || []) if(q.type === 'consent') vis.add(q.id);
   return {vis, visSec};
 }
-const hasBranch = () => (st.sv.questions || []).some(q => q.type === 'section' || q.goto);
+// 문항 보이기 조건(show_if): 앞 문항이 보였고, 그 답이 정한 선택지 중 하나일 때만 보임 (서버 _survey_path와 같은 규칙)
+function condOk(q, vis){
+  const c = q.show_if; if(!c) return true;
+  if(!vis.has(c.q)) return false;
+  const v = st.ans[c.q], inn = c.in || [];
+  return typeof v === 'string' ? inn.includes(v) : Array.isArray(v) ? v.some(x => inn.includes(x)) : false;
+}
+const hasBranch = () => (st.sv.questions || []).some(q => q.type === 'section' || q.goto || q.show_if);
 // 화면에 보이는 문항 번호 (재직·창업이 아니면 '현재 일자리' 문항을 숨기고 번호를 이어 붙임)
 function hiddenQ(q){ return q.type === 'section' || !svPath().vis.has(q.id) || (q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(currentStatus())); }
 function qNum(q){ return (st.sv.questions || []).filter(x => !hiddenQ(x)).indexOf(q) + 1; }
@@ -257,10 +275,10 @@ function qView(q, i, status){
   return `<div class="q${st.miss && st.miss.has(id) ? ' miss' : ''}" id="q-${id}">${head}${ctl}</div>`;
 }
 function doneView(){
-  return card(`<h2>${st.sv.preview ? '미리보기: 제출 화면' : '제출했습니다'}</h2>
-    <p>${st.sv.preview ? '실제 링크로 들어온 참여자에게는 이 화면이 보입니다. 미리보기 응답은 저장되지 않았습니다.' : '응답해 주셔서 감사합니다. 남겨 주신 내용을 바탕으로 필요한 서비스를 안내해 드리겠습니다.'}</p>
+  return card(`<h2>${st.sv.preview ? '미리보기: 제출 화면' : st.sv.test ? '테스트 응답을 저장했습니다' : '제출했습니다'}</h2>
+    <p>${st.sv.preview ? '실제 링크로 들어온 참여자에게는 이 화면이 보입니다. 미리보기 응답은 저장되지 않았습니다.' : st.sv.test ? '관리자 페이지 [테스트] 탭에서 응답을 확인할 수 있습니다. 참여자 DB에는 반영되지 않았습니다.' : '응답해 주셔서 감사합니다. 남겨 주신 내용을 바탕으로 필요한 서비스를 안내해 드리겠습니다.'}</p>
     ${st.again ? '<p class="muted">이전 응답은 이번 응답으로 바뀌었습니다.</p>' : ''}
-    ${st.sv.open_now || st.sv.preview ? '<button class="btn ghost full" type="button" data-act="again">응답 다시 보기·고치기</button>' : ''}`);
+    ${st.sv.open_now || st.sv.preview || st.sv.test ? '<button class="btn ghost full" type="button" data-act="again">응답 다시 보기·고치기</button>' : ''}`);
 }
 
 /* ---------- 입력 ---------- */
@@ -320,7 +338,7 @@ document.addEventListener('change', ev => {
   const qd = t.closest('.q'); if(qd){ qd.classList.remove('miss'); st.miss?.delete(qd.id.slice(2)); } updateReqInfo();
   const q = (st.sv.questions || []).find(x => x.id === t.name);
   // 다시 그려야 하는 경우: 상태 바뀜(직장 문항 표시), 기타 입력칸, 최대 개수
-  if(q && (q.map === 'status' || q.other || q.goto || (q.type === 'multi' && q.max))){
+  if(q && (q.map === 'status' || q.other || q.goto || (st.sv.questions || []).some(x => x.show_if && x.show_if.q === q.id) || (q.type === 'multi' && q.max))){
     if(q.type === 'multi' && q.max && t.checked && t.value !== '__other' && [...document.querySelectorAll(`input[name="${CSS.escape(q.id)}"]:checked`)].filter(x => x.value !== '__other').length > q.max){
       t.checked = false; const e = $('#s-err'); if(e){ e.innerHTML = `<div class="err">${E(q.title)}은(는) ${q.max}개까지 고를 수 있습니다.</div>`; } return;
     }
