@@ -56,7 +56,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .f label,.f .lbl{font-weight:600;font-size:14px}
 .f .hint{font-size:12.5px;color:var(--faint)}
 .input,.select,.textarea{width:100%;border:1px solid var(--line-strong);background:var(--surface);border-radius:12px;padding:11px 12px;min-height:46px}
-.textarea{min-height:90px;resize:vertical}
+.textarea{min-height:90px;resize:vertical;field-sizing:content}
+.textarea.short{min-height:64px}
 .err{background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:13.5px}
 .ok{background:var(--good-soft);color:var(--good);border-radius:10px;padding:10px 12px;font-size:13.5px}
 .note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13.5px}
@@ -179,8 +180,8 @@ function formView(){
   const closed = !s.open_now;
   const head = `<section class="card hero"><h1>${E(s.title)}</h1>
     ${s.description ? `<p style="white-space:pre-line">${E(s.description)}</p>` : ''}
-    <div class="meta">${s.name ? `<span class="tag">${E(s.name)}님</span>` : ''}${s.closes_at ? `<span class="tag">${fmtD(s.closes_at)}까지</span>` : ''}<span class="tag">${hasBranch() ? '답에 따라 문항이 달라져요' : qsList.length + '문항'}</span></div>
-    ${meBox(s)}
+    <div class="meta">${s.name ? `<span class="tag">${E(s.name)}님</span>` : ''}${s.closes_at ? `<span class="tag">${fmtD(s.closes_at)}까지</span>` : ''}${hasBranch() ? '' : `<span class="tag">${qsList.length}문항</span>`}</div>
+    ${meQ() ? '' : meBox(s)}
     ${s.preview ? '<div class="note">미리보기 화면입니다. 제출해도 저장되지 않습니다.</div>' : ''}
     ${s.test ? '<div class="note">테스트 링크입니다. 응답은 테스트 기록으로만 저장되고 참여자 DB에는 반영되지 않습니다.</div>' : ''}
     ${s.responded_at && !s.preview ? `<div class="ok">${fmtD(s.responded_at)}에 이미 응답하셨습니다. 다시 제출하면 새 응답으로 바뀝니다.</div>` : ''}
@@ -236,6 +237,12 @@ function goNext(){
   st.miss = null; st.page++; render(); window.scrollTo(0, 0);
 }
 // 등록된 연락처 (서버에서 일부를 가려서 보내 줌: 010-****-5678, ab***@gmail.com)
+// 등록 연락처를 보여 줄 문항: 관리자가 '등록된 연락처 함께 보여 주기'를 켠 문항,
+// 또는 연락처 문항의 보이기 조건 기준 문항 (예: '연락처가 바뀌었나요?'). 없으면 첫 화면 위쪽에 보여 줌
+function meQ(){
+  const qs = st.sv.questions || [];
+  return qs.find(q => q.show_me === true) || qs.find(q => q.show_me !== false && qs.some(c => c.type === 'contact' && c.show_if && c.show_if.q === q.id)) || null;
+}
 function meBox(s){
   const m = s.me; if(!m || (!m.phone && !m.email)) return '';
   return `<div class="mebox"><small>등록된 내 연락처</small><span><b>휴대전화</b>${E(m.phone || '등록 안 됨')}</span><span><b>이메일</b>${E(m.email || '등록 안 됨')}</span><small>개인정보 보호를 위해 일부를 가려서 보여 드려요.</small></div>`;
@@ -291,7 +298,7 @@ function qView(q, i, status){
     ctl = `<div class="chips">${q.options.map(o => `<label class="chip"><input type="checkbox" name="${id}" value="${E(o)}" ${arr.includes(o) ? 'checked' : ''}><span>${E(o)}</span></label>`).join('')}
       ${q.other ? `<label class="chip"><input type="checkbox" name="${id}" value="__other" ${arr.includes('__other') ? 'checked' : ''}><span>기타</span></label>` : ''}</div>
       ${q.other && arr.includes('__other') ? `<input class="input" name="${id}__other" value="${E(st.ans[id + '__other'] || '')}" maxlength="100" placeholder="직접 적어 주세요">` : ''}`;
-  } else if(q.type === 'short') ctl = `<input class="input" name="${id}" value="${E(v || '')}" maxlength="200">`;
+  } else if(q.type === 'short') ctl = `<textarea class="textarea short" name="${id}" rows="2" maxlength="200">${E(v || '')}</textarea>`;
   else if(q.type === 'long') ctl = `<textarea class="textarea" name="${id}" maxlength="2000">${E(v || '')}</textarea>`;
   else if(q.type === 'date') ctl = `<input class="input" type="date" name="${id}" value="${E(v || '')}">`;
   else if(q.type === 'scale'){
@@ -317,7 +324,8 @@ function qView(q, i, status){
         <div class="lbl" style="font-size:14px;font-weight:600">[선택] 마케팅 정보 수신</div>
         <div class="chips" role="radiogroup"><label class="chip"><input type="radio" data-cs="${id}:marketing" name="${id}-mk" value="1" ${c.marketing === true ? 'checked' : ''}><span>동의합니다</span></label><label class="chip"><input type="radio" data-cs="${id}:marketing" name="${id}-mk" value="0" ${c.marketing === false ? 'checked' : ''}><span>동의하지 않습니다</span></label></div>` : ''}`;
   }
-  return `<div class="q${st.miss && st.miss.has(id) ? ' miss' : ''}" id="q-${id}">${head}${ctl}</div>`;
+  const me = meQ() === q ? meBox(st.sv) : '';
+  return `<div class="q${st.miss && st.miss.has(id) ? ' miss' : ''}" id="q-${id}">${head}${me}${ctl}</div>`;
 }
 function doneView(){
   return card(`<h2>${st.sv.preview ? '미리보기: 제출 화면' : st.sv.test ? '테스트 응답을 저장했습니다' : '제출했습니다'}</h2>
