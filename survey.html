@@ -81,6 +81,13 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .mebox{display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
 .mebox small{color:var(--faint);font-size:12px}
 .mebox span b{display:inline-block;min-width:64px;color:var(--sub);font-weight:600}
+.pager{display:flex;gap:10px}
+.pager .btn{flex:1}
+.prog{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--faint)}
+.prog .bar{flex:1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog .bar i{display:block;height:100%;background:linear-gradient(90deg,#8b7bff,#6c5ce7);border-radius:99px}
+.secthead.page{margin:-20px -18px 0;border-top:0;border-radius:18px 18px 0 0}
+.secthead.page + .q{border-top:0;padding-top:0}
 .reqinfo{font-size:13px;color:var(--sub);text-align:center}
 .q .qt small{font-weight:500;color:var(--faint);font-size:12.5px;margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -140,7 +147,7 @@ const EMP_TYPES = ['정규직','계약직','인턴','프리랜서','일용직','
 const qs = new URLSearchParams(location.search);
 const TOKEN = (qs.get('t') || '').trim().toLowerCase(), PREVIEW = (qs.get('p') || '').trim().toLowerCase();
 
-const st = {view:'loading', sv:null, ans:{}, err:'', busy:false, again:false};
+const st = {view:'loading', sv:null, ans:{}, err:'', busy:false, again:false, page:0};
 let sb = null, setupErr = '';
 (function(){
   const key = String(CFG.SUPABASE_ANON_KEY || '');
@@ -181,6 +188,7 @@ function formView(){
   if(closed && !s.preview) return head;
   const status = currentStatus();
   const path = svPath(); let secNo = 0;
+  if(isPaged()) return pagedView(head, path, status);
   const body = qsList.filter(q => q.type !== 'consent').map((q, i) => {
     if(q.type === 'section'){ secNo++; return path.visSec.has(q.id) ? `<div class="secthead" id="sec-${q.id}"><small>섹션</small><b>${E(q.title)}</b>${q.help ? `<span class="muted" style="white-space:pre-line">${E(q.help)}</span>` : ''}</div>` : ''; }
     return qView(q, i, status);
@@ -189,6 +197,43 @@ function formView(){
     <div id="s-err"></div>
     <p class="reqinfo" id="reqinfo" aria-live="polite">${reqInfo()}</p>
     <button class="btn full" type="submit" ${st.busy ? 'disabled' : ''}>${s.preview ? '제출해 보기 (저장 안 됨)' : s.test ? '제출하기 (테스트)' : '제출하기'}</button></form>`;
+}
+// 섹션이 있는 설문은 구글 설문처럼 섹션마다 한 페이지씩 보여 줌 ([다음]·[이전], 마지막 페이지에서 제출)
+//  · 페이지 순서 = 지금까지 고른 답에 따라 지나가는 섹션 순서 (svPath().order). 앞 페이지 답을 바꾸면 뒤 순서도 바뀜
+//  · [다음]을 누르면 이 페이지의 필수 문항만 검사. 개인정보 동의는 마지막 페이지에 보임
+const isPaged = () => (st.sv.questions || []).some(q => q.type === 'section');
+function svPages(path){ const pages = (path || svPath()).order.filter(sec => sec.head || sec.items.length); return pages.length ? pages : [{id:'_start', items:[], head:null}]; }
+function pageInfo(){
+  const pages = svPages(); st.page = Math.max(0, Math.min(st.page || 0, pages.length - 1));
+  const sec = pages[st.page], last = st.page === pages.length - 1;
+  const qs = sec.items.concat(last ? (st.sv.questions || []).filter(q => q.type === 'consent') : []);
+  return {pages, sec, last, qs, ids:new Set(qs.map(q => q.id))};
+}
+function pagedView(head, path, status){
+  const s = st.sv, {pages, sec, last, qs} = pageInfo();
+  const top = st.page === 0 ? head : `<section class="card" style="padding:14px 18px"><b style="font-size:15px">${E(s.title)}</b>${s.preview ? '<span class="muted">미리보기 · 제출해도 저장되지 않습니다</span>' : s.test ? '<span class="muted">테스트 링크 · 참여자 DB에 반영되지 않습니다</span>' : ''}</section>`;
+  const sh = sec.head ? `<div class="secthead page" id="sec-${sec.head.id}"><small>섹션</small><b>${E(sec.head.title)}</b>${sec.head.help ? `<span class="muted" style="white-space:pre-line">${E(sec.head.help)}</span>` : ''}</div>` : '';
+  const body = qs.map(q => qView(q, 0, status)).join('');
+  const pct = Math.round((st.page + (last ? 1 : 0.5)) / pages.length * 100);
+  return top + `<form id="svForm" novalidate class="card" style="gap:18px">${sh}${body || '<p class="muted">이 섹션에는 답할 문항이 없어요. [다음]을 눌러 주세요.</p>'}
+    <div id="s-err"></div>
+    <p class="reqinfo" id="reqinfo" aria-live="polite">${reqInfo(qs)}</p>
+    <div class="pager">${st.page > 0 ? '<button class="btn ghost" type="button" data-act="prev">이전</button>' : ''}
+      ${last ? `<button class="btn" type="submit" ${st.busy ? 'disabled' : ''}>${s.preview ? '제출해 보기 (저장 안 됨)' : s.test ? '제출하기 (테스트)' : '제출하기'}</button>` : '<button class="btn" type="button" data-act="next">다음</button>'}</div>
+    <div class="prog"><span class="bar"><i style="width:${pct}%"></i></span><span>${st.page + 1} / ${pages.length} 페이지</span></div></form>`;
+}
+function showProbs(probs){
+  document.querySelectorAll('#svForm .q.miss').forEach(x => x.classList.remove('miss'));
+  st.miss = new Set(probs.map(([id]) => id)); probs.forEach(([id]) => document.getElementById('q-' + id)?.classList.add('miss'));
+  const nums = probs.map(([id]) => qNum((st.sv.questions || []).find(q => q.id === id)));
+  $('#s-err').innerHTML = `<div class="err" role="alert">${probs.length > 1 ? `확인이 필요한 문항이 ${probs.length}개 있어요 (${nums.join(', ')}번). 빨간 표시를 확인해 주세요.<br>` : ''}${E(probs[0][1])}</div>`;
+  document.getElementById('q-' + probs[0][0])?.scrollIntoView({block:'center', behavior:'smooth'});
+}
+function goNext(){
+  readForm(); const {ids} = pageInfo();
+  const probs = checkAll().filter(([id]) => ids.has(id));
+  if(probs.length) return showProbs(probs);
+  st.miss = null; st.page++; render(); window.scrollTo(0, 0);
 }
 // 등록된 연락처 (서버에서 일부를 가려서 보내 줌: 010-****-5678, ab***@gmail.com)
 function meBox(s){
@@ -207,16 +252,16 @@ function svSections(){
   secs.push(cur); return secs;
 }
 function svPath(){
-  const secs = svSections(), vis = new Set(), visSec = new Set(); let i = 0, guard = 0;
+  const secs = svSections(), vis = new Set(), visSec = new Set(), order = []; let i = 0, guard = 0;
   while(i < secs.length && guard++ < 200){
-    const sec = secs[i]; visSec.add(sec.id); let target = null;
+    const sec = secs[i]; visSec.add(sec.id); order.push(sec); let target = null;
     for(const q of sec.items){ if(!condOk(q, vis)) continue; vis.add(q.id); if(q.type === 'single' && q.goto){ const v = st.ans[q.id]; if(typeof v === 'string' && v && q.goto[v] && q.goto[v] !== 'next') target = q.goto[v]; } }
     if(!target) target = sec.after || 'next';
     if(target === 'submit') break;
     if(target === 'next') i++; else { const j = secs.findIndex(s => s.id === target); i = j > i ? j : i + 1; }
   }
   for(const q of st.sv.questions || []) if(q.type === 'consent') vis.add(q.id);
-  return {vis, visSec};
+  return {vis, visSec, order};
 }
 // 문항 보이기 조건(show_if): 앞 문항이 보였고, 그 답이 정한 선택지 중 하나일 때만 보임 (서버 _survey_path와 같은 규칙)
 function condOk(q, vis){
@@ -286,6 +331,7 @@ function readForm(){
   const f = $('#svForm'); if(!f) return;
   for(const q of st.sv.questions || []){
     const id = q.id;
+    if(!document.getElementById('q-' + id)) continue;   // 지금 화면(페이지)에 없는 문항의 답은 그대로 둠
     if(q.type === 'single'){ const c = f.querySelector(`input[name="${CSS.escape(id)}"]:checked`); st.ans[id] = c ? c.value : ''; }
     else if(q.type === 'multi') st.ans[id] = [...f.querySelectorAll(`input[name="${CSS.escape(id)}"]:checked`)].map(x => x.value);
     else if(['short','long','date'].includes(q.type)){ const el = f.querySelector(`[name="${CSS.escape(id)}"]`); if(el) st.ans[id] = el.value; }
@@ -326,8 +372,9 @@ function checkOne(q, i){
   }
   return null;
 }
-function reqInfo(){
-  const need = (st.sv.questions || []).filter(q => (q.required || q.type === 'consent') && !hiddenQ(q));
+function reqInfo(list){
+  if(!list && isPaged() && document.getElementById('svForm')) list = pageInfo().qs;
+  const need = (list || st.sv.questions || []).filter(q => (q.required || q.type === 'consent') && !hiddenQ(q));
   const left = need.filter(q => checkOne(q, 0)).length;
   return need.length ? (left ? `필수 문항 ${need.length}개 중 ${left}개가 남았어요` : '필수 문항에 모두 답했어요') : '';
 }
@@ -347,13 +394,23 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('click', ev => {
   if(ev.target.closest('[data-act="reload"]')) return location.reload();
+  if(ev.target.closest('[data-act="next"]')) return goNext();
+  if(ev.target.closest('[data-act="prev"]')){ readForm(); st.miss = null; st.page = Math.max(0, (st.page || 0) - 1); render(); return window.scrollTo(0, 0); }
   const b = ev.target.closest('[data-act="again"]'); if(!b) return;
-  st.view = 'form'; st.ans = {}; render(); window.scrollTo(0, 0);
+  st.view = 'form'; st.ans = {}; st.page = 0; st.miss = null; render(); window.scrollTo(0, 0);
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault(); if(st.busy) return;
+  if(isPaged() && !pageInfo().last) return goNext();   // 입력칸에서 Enter를 누른 경우
   readForm(); const probs = checkAll();
   document.querySelectorAll('#svForm .q.miss').forEach(x => x.classList.remove('miss'));
+  if(probs.length && isPaged()){
+    // 앞 페이지에 빠진 답이 있으면 그 페이지로 돌아감
+    const pages = svPages(), first = probs[0][0];
+    const pi = pages.findIndex(sec => sec.items.some(q => q.id === first));
+    if(pi >= 0 && pi !== st.page){ st.page = pi; render(); }
+    const {ids} = pageInfo(); return showProbs(probs.filter(([id]) => ids.has(id)));
+  }
   if(probs.length){
     st.miss = new Set(probs.map(([id]) => id)); probs.forEach(([id]) => document.getElementById('q-' + id)?.classList.add('miss'));
     const nums = probs.map(([id]) => qNum((st.sv.questions || []).find(q => q.id === id)));
