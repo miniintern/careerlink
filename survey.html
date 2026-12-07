@@ -18,7 +18,7 @@
 :root{
   /* 밝은 화면만 사용 (휴대폰이 다크 모드여도 밝게 보임) */
   color-scheme:light;
-  --bg:#f9f8ff; --surface:#ffffff; --surface-2:#f7f5ff; --ink:#26223d; --sub:#625d7c; --faint:#938eaa;
+  --bg:#f9f8ff; --surface:#ffffff; --surface-2:#f7f5ff; --ink:#111111; --sub:#333333; --faint:#666666;
   --line:#ece9f6; --line-strong:#dcd7ee;
   --accent:#6c5ce7; --accent-deep:#5443d6; --accent-soft:#f0edff; --on-accent:#ffffff;
   --good:#0d7d60; --good-soft:#e3f7ef; --warn:#8f620c; --warn-soft:#fff4dc; --bad:#b03f3f; --bad-soft:#fdeaea;
@@ -89,6 +89,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .prog .bar i{display:block;height:100%;background:linear-gradient(90deg,#8b7bff,#6c5ce7);border-radius:99px}
 .secthead.page{margin:-20px -18px 0;border-top:0;border-radius:18px 18px 0 0}
 .secthead.page + .q{border-top:0;padding-top:0}
+.rt-red{color:#d93025}.rt-blue{color:#1a5fd0}.rt-green{color:#1e8e3e}.rt-orange{color:#e8710a}.rt-b{font-weight:700}.rt-u{text-decoration:underline;text-underline-offset:3px}
 .reqinfo{font-size:13px;color:var(--sub);text-align:center}
 .q .qt small{font-weight:500;color:var(--faint);font-size:12.5px;margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -142,6 +143,11 @@ details.terms summary{cursor:pointer;color:var(--ink);font-weight:600}
 const CFG = window.CAREERLINK_CONFIG || {};
 const $ = s => document.querySelector(s);
 const E = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 글자 꾸미기: [빨강]…[/빨강] [파랑] [초록] [주황] [굵게] [밑줄] (관리자 문항 편집기에서 넣음). 먼저 E()로 막고 정해진 span만 만듦
+const RT = {'빨강':'rt-red','파랑':'rt-blue','초록':'rt-green','주황':'rt-orange','굵게':'rt-b','밑줄':'rt-u'};
+const RT_RE = /\[(빨강|파랑|초록|주황|굵게|밑줄)\]([\s\S]*?)\[\/\1\]/g;
+function rich(v){ let h = E(v); for(let i = 0; i < 4; i++){ const n = h.replace(RT_RE, (m, k, t) => `<span class="${RT[k]}">${t}</span>`); if(n === h) break; h = n; } return h; }
+const plain = v => { let s = String(v ?? ''); for(let i = 0; i < 4; i++){ const n = s.replace(RT_RE, '$2'); if(n === s) break; s = n; } return s; };
 const pad = n => String(n).padStart(2, '0');
 const fmtD = s => { if(!s) return ''; const d = new Date(s); return isNaN(d) ? String(s) : `${d.getFullYear()}.${pad(d.getMonth()+1)}.${pad(d.getDate())}`; };
 const EMP_TYPES = ['정규직','계약직','인턴','프리랜서','일용직','기타'];
@@ -158,7 +164,7 @@ let sb = null, setupErr = '';
   if(!window.supabase){ setupErr = '필요한 파일을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; return; }
   sb = window.supabase.createClient(CFG.SUPABASE_URL, key, {auth:{persistSession:false, autoRefreshToken:false, detectSessionInUrl:false}});
 })();
-const friendly = m => /Failed to fetch|NetworkError/i.test(m) ? '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.' : String(m || '').replace(/^\[([^\]]+)\]\s*/, '‘$1’ 문항: ');
+const friendly = m0 => { const m = plain(m0); return /Failed to fetch|NetworkError/i.test(m) ? '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.' : String(m || '').replace(/^\[([^\]]+)\]\s*/, '‘$1’ 문항: '); };
 async function rpc(fn, args){ const {data, error} = await sb.rpc(fn, args); if(error) throw Error(friendly(error.message)); return data; }
 
 /* ---------- 화면 ---------- */
@@ -179,7 +185,7 @@ function formView(){
   const s = st.sv; const qsList = s.questions || [];
   const closed = !s.open_now;
   const head = `<section class="card hero"><h1>${E(s.title)}</h1>
-    ${s.description ? `<p style="white-space:pre-line">${E(s.description)}</p>` : ''}
+    ${s.description ? `<p style="white-space:pre-line">${rich(s.description)}</p>` : ''}
     <div class="meta">${s.name ? `<span class="tag">${E(s.name)}님</span>` : ''}${s.closes_at ? `<span class="tag">${fmtD(s.closes_at)}까지</span>` : ''}${hasBranch() ? '' : `<span class="tag">${qsList.length}문항</span>`}</div>
     ${meQ() ? '' : meBox(s)}
     ${s.preview ? '<div class="note">미리보기 화면입니다. 제출해도 저장되지 않습니다.</div>' : ''}
@@ -191,7 +197,7 @@ function formView(){
   const path = svPath(); let secNo = 0;
   if(isPaged()) return pagedView(head, path, status);
   const body = qsList.filter(q => q.type !== 'consent').map((q, i) => {
-    if(q.type === 'section'){ secNo++; return path.visSec.has(q.id) ? `<div class="secthead" id="sec-${q.id}"><small>섹션</small><b>${E(q.title)}</b>${q.help ? `<span class="muted" style="white-space:pre-line">${E(q.help)}</span>` : ''}</div>` : ''; }
+    if(q.type === 'section'){ secNo++; return path.visSec.has(q.id) ? `<div class="secthead" id="sec-${q.id}"><small>섹션</small><b>${rich(q.title)}</b>${q.help ? `<span class="muted" style="white-space:pre-line">${rich(q.help)}</span>` : ''}</div>` : ''; }
     return qView(q, i, status);
   }).join('') + qsList.filter(q => q.type === 'consent').map((q, i) => qView(q, i, status)).join('');
   return head + `<form id="svForm" novalidate class="card" style="gap:18px">${body}
@@ -213,7 +219,7 @@ function pageInfo(){
 function pagedView(head, path, status){
   const s = st.sv, {pages, sec, last, qs} = pageInfo();
   const top = st.page === 0 ? head : `<section class="card" style="padding:14px 18px"><b style="font-size:15px">${E(s.title)}</b>${s.preview ? '<span class="muted">미리보기 · 제출해도 저장되지 않습니다</span>' : s.test ? '<span class="muted">테스트 링크 · 참여자 DB에 반영되지 않습니다</span>' : ''}</section>`;
-  const sh = sec.head ? `<div class="secthead page" id="sec-${sec.head.id}"><small>섹션</small><b>${E(sec.head.title)}</b>${sec.head.help ? `<span class="muted" style="white-space:pre-line">${E(sec.head.help)}</span>` : ''}</div>` : '';
+  const sh = sec.head ? `<div class="secthead page" id="sec-${sec.head.id}"><small>섹션</small><b>${rich(sec.head.title)}</b>${sec.head.help ? `<span class="muted" style="white-space:pre-line">${rich(sec.head.help)}</span>` : ''}</div>` : '';
   const body = qs.map(q => qView(q, 0, status)).join('');
   const pct = Math.round((st.page + (last ? 1 : 0.5)) / pages.length * 100);
   return top + `<form id="svForm" novalidate class="card" style="gap:18px">${sh}${body || '<p class="muted">이 섹션에는 답할 문항이 없어요. [다음]을 눌러 주세요.</p>'}
@@ -285,7 +291,7 @@ function currentStatus(){ const q = (st.sv.questions || []).find(x => x.map === 
 function qView(q, i, status){
   const id = q.id, v = st.ans[id], req = q.required || q.type === 'consent';
   if(hiddenQ(q)) return '';
-  const head = `<div class="qt">${qNum(q)}. ${E(q.title)} ${req ? '<small class="req">필수</small>' : '<small>선택</small>'}${q.type === 'multi' && q.max ? `<small>· 최대 ${q.max}개</small>` : ''}</div>${q.help && q.type !== 'consent' ? `<p class="muted" style="margin:0;white-space:pre-line">${E(q.help)}</p>` : ''}`;
+  const head = `<div class="qt">${qNum(q)}. ${rich(q.title)} ${req ? '<small class="req">필수</small>' : '<small>선택</small>'}${q.type === 'multi' && q.max ? `<small>· 최대 ${q.max}개</small>` : ''}</div>${q.help && q.type !== 'consent' ? `<p class="muted" style="margin:0;white-space:pre-line">${rich(q.help)}</p>` : ''}`;
   const lab = o => (q.labels || {})[o] || o;
   let ctl = '';
   if(q.type === 'single'){
@@ -318,7 +324,7 @@ function qView(q, i, status){
       <div class="f"><label for="${id}-e">이메일</label><input class="input" id="${id}-e" type="email" data-ct="${id}:email" value="${E(c.email || '')}"></div></div>`;
   } else if(q.type === 'consent'){
     const c = v || {};
-    ctl = `<details class="terms"><summary>[필수] 개인정보 수집·이용 안내 보기</summary><p style="white-space:pre-line;margin:8px 0 0">${E(q.help || '')}</p></details>
+    ctl = `<details class="terms"><summary>[필수] 개인정보 수집·이용 안내 보기</summary><p style="white-space:pre-line;margin:8px 0 0">${rich(q.help || '')}</p></details>
       <label class="check"><input type="checkbox" data-cs="${id}:privacy" ${c.privacy ? 'checked' : ''}><span><b>[필수]</b> 위 개인정보 수집·이용에 동의합니다.</span></label>
       ${q.marketing ? `<details class="terms"><summary>[선택] 마케팅 정보 수신 안내</summary><p style="margin:8px 0 0">오픈놀 프로그램, 채용 정보, 행사 소식을 문자·이메일로 보내 드립니다. 동의하지 않아도 설문에 참여할 수 있고, 언제든 철회할 수 있습니다.</p></details>
         <div class="lbl" style="font-size:14px;font-weight:600">[선택] 마케팅 정보 수신</div>
@@ -376,7 +382,7 @@ function checkOne(q, i){
     }
     if(!q.required) return null;
     const empty = v == null || v === '' || (Array.isArray(v) && !v.length) || (q.type === 'employment' && !String(v.company || '').trim()) || (q.type === 'contact' && !v.phone && !v.email);
-    if(empty) return [q.id, `${n} ‘${q.title}’에 답해 주세요.`];
+    if(empty) return [q.id, `${n} ‘${plain(q.title)}’에 답해 주세요.`];
   }
   return null;
 }
@@ -395,7 +401,7 @@ document.addEventListener('change', ev => {
   // 다시 그려야 하는 경우: 상태 바뀜(직장 문항 표시), 기타 입력칸, 최대 개수
   if(q && (q.map === 'status' || q.other || q.goto || (st.sv.questions || []).some(x => x.show_if && x.show_if.q === q.id) || (q.type === 'multi' && q.max))){
     if(q.type === 'multi' && q.max && t.checked && t.value !== '__other' && [...document.querySelectorAll(`input[name="${CSS.escape(q.id)}"]:checked`)].filter(x => x.value !== '__other').length > q.max){
-      t.checked = false; const e = $('#s-err'); if(e){ e.innerHTML = `<div class="err">${E(q.title)}은(는) ${q.max}개까지 고를 수 있습니다.</div>`; } return;
+      t.checked = false; const e = $('#s-err'); if(e){ e.innerHTML = `<div class="err">${E(plain(q.title))}은(는) ${q.max}개까지 고를 수 있습니다.</div>`; } return;
     }
     readForm(); const y = window.scrollY; render(); window.scrollTo(0, y);
   }
