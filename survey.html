@@ -89,7 +89,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .prog .bar i{display:block;height:100%;background:linear-gradient(90deg,#8b7bff,#6c5ce7);border-radius:99px}
 .secthead.page{margin:-20px -18px 0;border-top:0;border-radius:18px 18px 0 0}
 .secthead.page + .q{border-top:0;padding-top:0}
-.rt-red{color:#d93025}.rt-blue{color:#1a5fd0}.rt-green{color:#1e8e3e}.rt-orange{color:#e8710a}.rt-b{font-weight:700}.rt-u{text-decoration:underline;text-underline-offset:3px}
+.rt-red{color:#d93025}.rt-orange{color:#e8710a}.rt-gold{color:#b7791f}.rt-green{color:#1e8e3e}.rt-sky{color:#0891b2}.rt-blue{color:#1a5fd0}.rt-navy{color:#1f3a93}.rt-purple{color:#7b3fbf}.rt-pink{color:#d63384}.rt-brown{color:#8b5a2b}.rt-gray{color:#6b7280}.rt-b{font-weight:700}.rt-u{text-decoration:underline;text-underline-offset:3px}
 .reqinfo{font-size:13px;color:var(--sub);text-align:center}
 .q .qt small{font-weight:500;color:var(--faint);font-size:12.5px;margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -143,9 +143,9 @@ details.terms summary{cursor:pointer;color:var(--ink);font-weight:600}
 const CFG = window.CAREERLINK_CONFIG || {};
 const $ = s => document.querySelector(s);
 const E = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// 글자 꾸미기: [빨강]…[/빨강] [파랑] [초록] [주황] [굵게] [밑줄] (관리자 문항 편집기에서 넣음). 먼저 E()로 막고 정해진 span만 만듦
-const RT = {'빨강':'rt-red','파랑':'rt-blue','초록':'rt-green','주황':'rt-orange','굵게':'rt-b','밑줄':'rt-u'};
-const RT_RE = /\[(빨강|파랑|초록|주황|굵게|밑줄)\]([\s\S]*?)\[\/\1\]/g;
+// 글자 꾸미기: [빨강]…[/빨강] 등 색 11가지 + [굵게] [밑줄] (관리자 문항 편집기에서 넣음). 먼저 E()로 막고 정해진 span만 만듦
+const RT = {'빨강':'rt-red','주황':'rt-orange','금색':'rt-gold','초록':'rt-green','하늘':'rt-sky','파랑':'rt-blue','남색':'rt-navy','보라':'rt-purple','분홍':'rt-pink','갈색':'rt-brown','회색':'rt-gray','굵게':'rt-b','밑줄':'rt-u'};
+const RT_RE = /\[(빨강|주황|금색|초록|하늘|파랑|남색|보라|분홍|갈색|회색|굵게|밑줄)\]([\s\S]*?)\[\/\1\]/g;
 function rich(v){ let h = E(v); for(let i = 0; i < 4; i++){ const n = h.replace(RT_RE, (m, k, t) => `<span class="${RT[k]}">${t}</span>`); if(n === h) break; h = n; } return h; }
 const plain = v => { let s = String(v ?? ''); for(let i = 0; i < 4; i++){ const n = s.replace(RT_RE, '$2'); if(n === s) break; s = n; } return s; };
 const pad = n => String(n).padStart(2, '0');
