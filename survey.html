@@ -286,7 +286,15 @@ function condOk(q, vis){
 const hasBranch = () => (st.sv.questions || []).some(q => q.type === 'section' || q.goto || q.show_if);
 // 화면에 보이는 문항 번호 (재직·창업이 아니면 '현재 일자리' 문항을 숨기고 번호를 이어 붙임)
 function hiddenQ(q){ return q.type === 'section' || !svPath().vis.has(q.id) || (q.type === 'employment' && (st.sv.questions || []).some(x => x.map === 'status') && !['employed','startup'].includes(currentStatus())); }
-function qNum(q){ return (st.sv.questions || []).filter(x => !hiddenQ(x)).indexOf(q) + 1; }
+// 문항 번호: 섹션이 있으면 섹션(페이지)마다 1번부터 다시 매김. 개인정보 동의는 마지막 페이지 번호에 이어 붙임
+function qNum(q){
+  const all = st.sv.questions || [];
+  if(!isPaged()) return all.filter(x => !hiddenQ(x)).indexOf(q) + 1;
+  const pages = svPages(), last = pages[pages.length - 1], cons = all.filter(x => x.type === 'consent');
+  const pg = pages.find(sec => sec.items.includes(q)) || (q.type === 'consent' ? last : null);
+  if(!pg) return 0;
+  return (pg === last ? pg.items.concat(cons) : pg.items).filter(x => !hiddenQ(x)).indexOf(q) + 1;
+}
 function currentStatus(){ const q = (st.sv.questions || []).find(x => x.map === 'status'); return q ? st.ans[q.id] : null; }
 function qView(q, i, status){
   const id = q.id, v = st.ans[id], req = q.required || q.type === 'consent';
