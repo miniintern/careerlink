@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ece7ff">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>오픈놀 커리어링크</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
@@ -26,6 +26,11 @@ p{margin:0;color:#625d7c}
 </style>
 </head>
 <body>
+<script>
+/* 짧은 설문 링크: …/careerlink/?k7m2p9xq4a → 설문 페이지로 바로 이동 (20번 SQL). 코드가 없으면 아래 안내만 보임 */
+(function(){ var c = (location.search || '').slice(1).split('&')[0].toLowerCase();
+  if(/^[a-z0-9]{10}$/.test(c)) location.replace('survey.html?t=' + c); })();
+</script>
 <div class="wrap">
   <header class="brand"><span class="logo" aria-hidden="true">O</span><span><b>오픈놀 커리어링크</b><small>수료생 사후관리</small></span></header>
   <section class="card">
