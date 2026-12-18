@@ -3,5 +3,5 @@
 window.CAREERLINK_CONFIG = {
   SUPABASE_URL: 'https://bgeiyigghrwbikwsnkal.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_h2WGKTbf3-hl7zC-eQCejQ_K0QmpBZK',
-  ENV_LABEL: '시범 운영 · 직원 계정으로만 테스트'
+  ENV_LABEL:  '',
 };
